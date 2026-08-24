@@ -178,16 +178,16 @@ pub fn load_index(path: &str) -> anyhow::Result<crate::index::Hnsw> {
     // Edge lists.
     let mut edge_lists: Vec<Vec<Arc<[u32]>>> = Vec::with_capacity(n);
     for i in 0..n {
-        let start = hdr.rec_off[i] as usize;
-        let end = hdr.rec_off[i + 1] as usize;
+        let start = hdr.records_off + hdr.rec_off[i] as usize;
+        let end = hdr.records_off + hdr.rec_off[i + 1] as usize;
         let lv = raw[hdr.levels_off + i] as usize;
         let mut p = start;
         let mut layers: Vec<Arc<[u32]>> = Vec::with_capacity(lv);
-        for _ in 0..lv {
-            ensure!(p + 2 <= end, "corrupt records");
+        for l_i in 0..lv {
+            ensure!(p + 2 <= end, "corrupt records at node {i} layer {l_i}: p={p} end={end}");
             let len = u16::from_le_bytes(raw[p..p + 2].try_into().unwrap()) as usize;
             p += 2;
-            ensure!(p + 4 * len <= end, "corrupt records");
+            ensure!(p + 4 * len <= end, "corrupt records at node {i} layer {l_i}: len={len} p={p} end={end}");
             let mut ids = Vec::with_capacity(len);
             for k in 0..len {
                 let o = p + 4 * k;
@@ -261,6 +261,7 @@ struct Header {
     bitmap_off: usize,
     rec_off_tbl: usize,
     rec_off: Vec<u64>,
+    records_off: usize,
     vectors_off: usize,
 }
 
@@ -319,6 +320,7 @@ fn parse_header(raw: &[u8]) -> anyhow::Result<Header> {
         bitmap_off,
         rec_off_tbl,
         rec_off,
+        records_off,
         vectors_off,
     })
 }
@@ -360,7 +362,7 @@ impl MmapIndex {
     fn vec_at(&self, id: u32) -> &[f32] {
         let d = self.hdr.dim;
         let off = self.hdr.vectors_off + id as usize * d * 4;
-        debug_assert!(off + d * 4 <= self.map.len());
+        assert!(off + d * 4 <= self.map.len(), "vec_at oob id={id} off={off} len={}", self.map.len());
         // SAFETY: vector region is 16-byte aligned within a page-aligned mmap,
         // length checked at parse time; lifetime tied to self.map.
         unsafe { std::slice::from_raw_parts(self.map.as_ptr().add(off) as *const f32, d) }
@@ -379,8 +381,12 @@ impl MmapIndex {
 
     #[inline]
     fn edges_of(&self, id: u32, layer: usize, f: &mut dyn FnMut(u32)) {
-        let start = self.hdr.rec_off[id as usize] as usize;
-        let end = self.hdr.rec_off[id as usize + 1] as usize;
+        if id as usize >= self.hdr.n_slots {
+            return;
+        }
+        let start = self.hdr.records_off + self.hdr.rec_off[id as usize] as usize;
+        let end = self.hdr.records_off + self.hdr.rec_off[id as usize + 1] as usize;
+        assert!(end <= self.map.len(), "edges_of oob id={id} end={end}");
         let mut p = start;
         let lv = self.level_of(id);
         for l in 0..lv {
