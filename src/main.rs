@@ -1,3 +1,3 @@
 fn main() {
-    println!("Hello, world!");
+    println!("annctl: placeholder (harness lands in later commits)");
 }
