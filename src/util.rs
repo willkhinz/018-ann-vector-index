@@ -66,6 +66,14 @@ impl CsvWriter {
     }
 }
 
+/// Public list parser used by the CLI.
+pub fn parse_list_pub<T: std::str::FromStr>(s: &str) -> anyhow::Result<Vec<T>> {
+    s.split(',')
+        .map(|x| x.trim().parse())
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(|_| anyhow::anyhow!("bad list {s:?}"))
+}
+
 /// Simple deterministic RNG seed derivation.
 pub fn splitmix_seed(base: u64, stream: u64) -> u64 {
     let mut z = base

@@ -522,6 +522,28 @@ impl Hnsw {
         self.patches_total.load(Ordering::Relaxed)
     }
 
+    /// Stored copy of a vector (post-normalization when metric=cosine).
+    pub fn get_vector(&self, id: u32) -> Option<Vec<f32>> {
+        let vecs = self.vecs.read().unwrap();
+        vecs.get(id as usize).map(|a| a.to_vec())
+    }
+
+    /// Rough resident-memory estimate of the index structure (vectors +
+    /// adjacency + per-slot overhead), excluding transient scratch.
+    pub fn memory_estimate(&self) -> u64 {
+        let cells = self.cells.read().unwrap();
+        let vecs = self.vecs.read().unwrap();
+        let mut bytes: u64 = (vecs.len() * self.dim * 4) as u64;
+        for c in cells.iter() {
+            let g = c.layers.read().unwrap();
+            for l in g.iter() {
+                bytes += (l.len() * 4 + 16) as u64; // ids + Arc fat header amortized
+            }
+            bytes += (g.len() * 24 + 96) as u64; // RwLock + Vec + AtomicBool + Arc header
+        }
+        bytes
+    }
+
     /// Physically unlink all tombstones and reconnect their neighborhoods.
     pub fn flush_repairs(&self) -> RepairStats {
         let mut meta = self.meta.lock().unwrap();
