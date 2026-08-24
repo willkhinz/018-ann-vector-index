@@ -64,28 +64,28 @@ impl Params {
 
 type EdgeList = Arc<[u32]>;
 
-struct NodeCell {
-    alive: AtomicBool,
+pub(crate) struct NodeCell {
+    pub(crate) alive: AtomicBool,
     /// layers[l]: undirected adjacency at layer l, updated copy-on-write.
-    layers: RwLock<Vec<EdgeList>>,
+    pub(crate) layers: RwLock<Vec<EdgeList>>,
 }
 
-struct MetaState {
-    rng: rand::rngs::SmallRng,
-    free_ids: Vec<u32>,
-    pending_repairs: Vec<u32>,
-    n_alive: usize,
+pub(crate) struct MetaState {
+    pub(crate) rng: rand::rngs::SmallRng,
+    pub(crate) free_ids: Vec<u32>,
+    pub(crate) pending_repairs: Vec<u32>,
+    pub(crate) n_alive: usize,
 }
 
 pub struct Hnsw {
     pub params: Params,
     dim: usize,
     metric: Metric,
-    dist: DistFn,
+    pub(crate) dist: DistFn,
 
-    vecs: RwLock<Vec<Arc<[f32]>>>,
-    cells: RwLock<Vec<Arc<NodeCell>>>,
-    meta: Mutex<MetaState>,
+    pub(crate) vecs: RwLock<Vec<Arc<[f32]>>>,
+    pub(crate) cells: RwLock<Vec<Arc<NodeCell>>>,
+    pub(crate) meta: Mutex<MetaState>,
     entry: AtomicU32,
     max_level: AtomicI32,
     patches_total: AtomicUsize,
@@ -136,6 +136,19 @@ impl Hnsw {
     }
     pub fn normalized_storage(&self) -> bool {
         self.normalized
+    }
+    pub fn entry_point(&self) -> u32 {
+        self.entry.load(Ordering::Acquire)
+    }
+    pub fn top_level(&self) -> i32 {
+        self.max_level.load(Ordering::Acquire)
+    }
+    pub fn normalized(&self) -> bool {
+        self.normalized
+    }
+    pub(crate) fn set_entry_and_level(&self, entry: u32, level: i32) {
+        self.entry.store(entry, Ordering::Release);
+        self.max_level.store(level, Ordering::Release);
     }
     pub fn len(&self) -> usize {
         self.meta.lock().unwrap().n_alive
