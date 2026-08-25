@@ -657,14 +657,14 @@ impl Hnsw {
             }
         }
 
-        // Pass 5: verify connectivity; patch if heuristic trimming broke a bridge.
+        // Pass 5: verify entry-reachability; patch stragglers.
         let patched = self.patch_connectivity();
-        let (n_comp, _) = self.component_labels();
+        let (_, unreachable) = self.reachability_from_entry();
 
         RepairStats {
             removed: dead.len(),
             chain_edges_added: chain_edges,
-            components_after: n_comp,
+            unreachable_after: unreachable as u32,
             patches_applied: patched,
             elapsed_us: t0.elapsed().as_micros() as u64,
         }
@@ -736,30 +736,73 @@ impl Hnsw {
         }
     }
 
-    /// Label connected components over alive nodes (any layer).
+    /// Forward-reachability from the entry point over directed edges.
+    /// This is THE connectivity property for search: a node is findable iff
+    /// some path entry -> ... -> node exists. Returns (reachable bitmap,
+    /// unreachable alive count).
+    pub(crate) fn reachability_from_entry(&self) -> (Vec<bool>, usize) {
+        let cells = self.cells.read().unwrap();
+        let n = cells.len();
+        let mut seen = vec![false; n];
+        let entry = self.entry_point();
+        let mut reached = 0usize;
+        if entry != u32::MAX && cells.get(entry as usize).map_or(false, |c| c.alive.load(Ordering::Acquire)) {
+            let mut stack = vec![entry as usize];
+            seen[entry as usize] = true;
+            reached += 1;
+            while let Some(u) = stack.pop() {
+                let layers = cells[u].layers.read().unwrap();
+                for list in layers.iter() {
+                    for &v in list.iter() {
+                        let vi = v as usize;
+                        if vi < n && !seen[vi] && cells[vi].alive.load(Ordering::Acquire) {
+                            seen[vi] = true;
+                            reached += 1;
+                            stack.push(vi);
+                        }
+                    }
+                }
+            }
+        }
+        let alive_total = cells.iter().filter(|c| c.alive.load(Ordering::Acquire)).count();
+        (seen, alive_total.saturating_sub(reached))
+    }
+
+    pub fn component_labels_pub(&self) -> (u32, Vec<u32>) {
+        self.component_labels()
+    }
+
+    /// Undirected weak components (symmetrized adjacency). Kept for diagnostics;
+    /// search-correctness uses reachability_from_entry instead.
     pub(crate) fn component_labels(&self) -> (u32, Vec<u32>) {
         let cells = self.cells.read().unwrap();
         let n = cells.len();
+        // Build symmetric closure once.
+        let mut sym: Vec<Vec<u32>> = vec![Vec::new(); n];
+        for (u, cell) in cells.iter().enumerate() {
+            let g = cell.layers.read().unwrap();
+            for list in g.iter() {
+                for &v in list.iter() {
+                    let (a, b) = (u as u32, v);
+                    sym[a as usize].push(b);
+                    sym[b as usize].push(a);
+                }
+            }
+        }
         let mut comp = vec![u32::MAX; n];
         let mut count = 0u32;
-        for start in 0..n as u32 {
-            if !cells[start as usize].alive.load(Ordering::Acquire)
-                || comp[start as usize] != u32::MAX
-            {
+        for start in 0..n {
+            if !cells[start].alive.load(Ordering::Acquire) || comp[start] != u32::MAX {
                 continue;
             }
-            comp[start as usize] = count;
+            comp[start] = count;
             let mut stack = vec![start];
             while let Some(u) = stack.pop() {
-                let layers = cells[u as usize].layers.read().unwrap();
-                for list in layers.iter() {
-                    for &v in list.iter() {
-                        if comp[v as usize] == u32::MAX
-                            && cells[v as usize].alive.load(Ordering::Acquire)
-                        {
-                            comp[v as usize] = count;
-                            stack.push(v);
-                        }
+                for &v in &sym[u] {
+                    let vi = v as usize;
+                    if comp[vi] == u32::MAX && cells[vi].alive.load(Ordering::Acquire) {
+                        comp[vi] = count;
+                        stack.push(vi);
                     }
                 }
             }
@@ -768,63 +811,55 @@ impl Hnsw {
         (count, comp)
     }
 
-    /// Guarantee: if trimming broke connectivity, brute-force stitch components
-    /// back together (each smallest component's representative gets an edge to
-    /// its globally nearest other-component node). Returns patches applied.
+    /// Guarantee: every alive node must be reachable from the entry. If repair
+    /// left stragglers, stitch them: each unreachable node gets an incoming
+    /// edge from its globally nearest REACHABLE node (rare path; measured via
+    /// patches_total).
     fn patch_connectivity(&self) -> usize {
         let mut patches = 0usize;
         loop {
-            let (count, comp) = self.component_labels();
-            if count <= 1 {
+            let (seen, missing) = self.reachability_from_entry();
+            if missing == 0 {
                 return patches;
             }
-            // Sizes per component.
-            let mut sizes: HashMap<u32, usize> = HashMap::new();
-            for (_uid, c) in comp.iter().enumerate() {
-                if *c != u32::MAX {
-                    *sizes.entry(*c).or_default() += 1;
-                }
-            }
-            // Representative of the smallest component.
-            let (&smallest, _) = sizes.iter().min_by_key(|(_, &sz)| sz).unwrap();
-            let rep = comp
-                .iter()
-                .position(|&c| c == smallest)
-                .expect("component nonempty") as u32;
-
-            let max_layer = self.cells.read().unwrap()[rep as usize]
-                .layers
-                .read()
-                .unwrap()
-                .len()
-                .saturating_sub(1);
-
-            // Nearest node outside rep's component (brute force; rare path).
-            let rep_arc: Arc<[f32]> = self.vecs.read().unwrap()[rep as usize].clone();
+            // Nearest (reachable -> unreachable) pair, brute force. Rare path.
             let vecs = self.vecs.read().unwrap();
-            let mut best: Option<(f32, u32, usize)> = None;
-            for (uid, c) in comp.iter().enumerate() {
-                if *c == smallest || *c == u32::MAX {
+            let cells = self.cells.read().unwrap();
+            let mut best: Option<(f32, u32, u32)> = None; // (dist, reachable, unreachable)
+            for (uid, cell) in cells.iter().enumerate() {
+                if !cell.alive.load(Ordering::Acquire) || seen[uid] {
                     continue;
                 }
-                let uid = uid as u32;
-                let lv = self.cells.read().unwrap()[uid as usize]
-                    .layers
-                    .read()
-                    .unwrap()
-                    .len()
-                    .saturating_sub(1);
-                let layer = lv.min(max_layer);
-                let d = (self.dist)(&rep_arc, &vecs[uid as usize]);
-                if best.map_or(true, |(bd, _, _)| d < bd) {
-                    best = Some((d, uid, layer));
+                let uv: &[f32] = &vecs[uid];
+                // Scan reachable nodes for closest anchor (sample cap for cost bound).
+                let mut local_best: Option<(f32, u32)> = None;
+                let mut scanned = 0usize;
+                for (rid, rcell) in cells.iter().enumerate() {
+                    if !seen[rid] || !rcell.alive.load(Ordering::Acquire) {
+                        continue;
+                    }
+                    let rv: &[f32] = &vecs[rid];
+                    let d = (self.dist)(rv, uv);
+                    if local_best.map_or(true, |(bd, _)| d < bd) {
+                        local_best = Some((d, rid as u32));
+                    }
+                    scanned += 1;
+                    if scanned >= 4096 {
+                        break; // cap pathological cost; quality sufficient for a patch
+                    }
+                }
+                if let Some((d, r)) = local_best {
+                    if best.map_or(true, |(bd, _, _)| d < bd) {
+                        best = Some((d, r, uid as u32));
+                    }
                 }
             }
+            drop(cells);
             drop(vecs);
-            let Some((_, target, layer)) = best else {
-                return patches; // nothing to connect to (shouldn't happen)
+            let Some((_, anchor, orphan)) = best else {
+                return patches;
             };
-            self.add_edge_if_missing(rep, target, layer);
+            self.add_edge_if_missing(anchor, orphan, 0);
             patches += 1;
             self.patches_total.fetch_add(1, Ordering::Relaxed);
         }
@@ -854,19 +889,13 @@ impl Hnsw {
         }
         drop(cells);
 
-        let (n_components, comp) = self.component_labels();
-        let mut counts = vec![0usize; n_components as usize];
-        for (uid, c) in comp.iter().enumerate() {
-            if alive[uid] {
-                counts[*c as usize] += 1;
-            }
-        }
-        let largest_component = counts.into_iter().max().unwrap_or(0);
+        let (_, unreachable) = self.reachability_from_entry();
+        let (weak_comps, _) = self.component_labels();
 
         AuditReport {
             n_alive,
-            n_components,
-            largest_component,
+            n_unreachable: unreachable,
+            weak_components: weak_comps,
             mean_degree0: if n_alive == 0 { 0.0 } else { sum_deg as f64 / n_alive as f64 },
             max_degree0: max_deg,
             degree_hist0_top: deg_hist.into_iter().collect(),
@@ -881,7 +910,8 @@ const REPAIR_BATCH_THRESHOLD: usize = 64;
 pub struct RepairStats {
     pub removed: usize,
     pub chain_edges_added: usize,
-    pub components_after: u32,
+    /// Alive nodes NOT reachable from entry after repair (invariant: 0).
+    pub unreachable_after: u32,
     pub patches_applied: usize,
     pub elapsed_us: u64,
 }
@@ -889,8 +919,10 @@ pub struct RepairStats {
 #[derive(Debug, Clone)]
 pub struct AuditReport {
     pub n_alive: usize,
-    pub n_components: u32,
-    pub largest_component: usize,
+    /// Alive nodes unreachable from the entry point (invariant: 0).
+    pub n_unreachable: usize,
+    /// Weak (symmetrized) component count, diagnostic only.
+    pub weak_components: u32,
     pub mean_degree0: f64,
     pub max_degree0: usize,
     pub degree_hist0_top: Vec<(usize, usize)>,
@@ -902,7 +934,7 @@ impl AuditReport {
         if self.n_alive == 0 {
             0.0
         } else {
-            1.0 - (self.largest_component as f64 / self.n_alive as f64)
+            self.n_unreachable as f64 / self.n_alive as f64
         }
     }
 }

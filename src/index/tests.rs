@@ -166,7 +166,7 @@ fn deletion_maintains_connectivity_and_recall() {
     }
     b.idx.flush_repairs();
     let audit = b.idx.audit();
-    assert_eq!(audit.n_components, 1, "graph disconnected after repair: {audit:?}");
+    assert_eq!(audit.n_unreachable, 0, "graph has unreachable nodes after repair: {audit:?}");
     assert_eq!(audit.n_alive, data.len() - deleted);
 
     let mut alive = vec![true; data.len()];
@@ -234,10 +234,11 @@ fn churn_does_not_degrade() {
     }
     let stats = idx.flush_repairs();
     eprintln!("flush stats: {stats:?}");
+    #[allow(clippy::let_unit_value)]
     {
         let audit = idx.audit();
-        eprintln!("audit: alive={} comps={} largest={} mean_deg={:.2} max_deg={}",
-            audit.n_alive, audit.n_components, audit.largest_component,
+        eprintln!("audit: alive={} unreachable={} weak={} mean_deg={:.2} max_deg={}",
+            audit.n_alive, audit.n_unreachable, audit.weak_components,
             audit.mean_degree0, audit.max_degree0);
         // Count degree-0 orphans.
         let mut orphans = 0usize;
@@ -287,6 +288,8 @@ fn churn_does_not_degrade() {
         "churn degraded recall vs from-scratch: churned={rc:.3} fresh={rf:.3}"
     );
     assert!(rc >= 0.80, "absolute churned recall too low: {rc}");
+    let a = idx.audit();
+    assert_eq!(a.n_unreachable, 0, "post-churn unreachable nodes: {a:?}");
 }
 
 #[test]
@@ -400,5 +403,5 @@ fn concurrent_search_while_inserting() {
         assert!(n > 0);
     }
     let audit = idx.audit();
-    assert_eq!(audit.n_components, 1, "concurrent churn broke connectivity");
+    assert_eq!(audit.n_unreachable, 0, "concurrent churn left unreachable nodes");
 }

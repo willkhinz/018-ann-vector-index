@@ -1,0 +1,24 @@
+computing exact ground truth...
+# frontier: mnist784_n10000_l2 n=9800 d=784 metric=l2 k=10 queries=200 m=16 efc=200 kernel=neon
+building index over 9800 points...
+build: 6.84s, peak_rss=167MB, est_index=31.8MB, mean_deg0=32.00, levels<= 3
+ ram ef=   8 recall@10=0.9870 qps=  22171.3 p50=    42.0us p99=    96.0us
+ ram ef=  16 recall@10=0.9940 qps=  17436.5 p50=    53.2us p99=   125.0us
+ ram ef=  24 recall@10=0.9975 qps=  13603.9 p50=    68.3us p99=   152.9us
+ ram ef=  32 recall@10=0.9985 qps=  11907.3 p50=    79.2us p99=   165.0us
+ ram ef=  48 recall@10=0.9990 qps=   7746.6 p50=   113.0us p99=   322.4us
+ ram ef=  64 recall@10=0.9990 qps=   5213.1 p50=   165.0us p99=   624.5us
+ ram ef=  96 recall@10=0.9995 qps=   4935.1 p50=   178.4us p99=   535.0us
+ ram ef= 128 recall@10=0.9995 qps=   4457.3 p50=   209.0us p99=   432.6us
+ ram ef= 256 recall@10=1.0000 qps=   2738.9 p50=   349.6us p99=   685.9us
+mmap: file=30.6MB (vectors+graph), serving from page cache
+mmap ef=   8 recall@10=0.9870 qps=  25245.9 p50=    36.1us p99=    94.1us
+mmap ef=  16 recall@10=0.9940 qps=  21147.6 p50=    44.4us p99=   100.5us
+mmap ef=  24 recall@10=0.9975 qps=  17161.4 p50=    55.1us p99=   111.8us
+mmap ef=  32 recall@10=0.9985 qps=  12773.4 p50=    70.8us p99=   190.0us
+mmap ef=  48 recall@10=0.9990 qps=   8833.3 p50=   100.4us p99=   283.1us
+mmap ef=  64 recall@10=0.9990 qps=   7954.1 p50=   112.2us p99=   322.0us
+mmap ef=  96 recall@10=0.9995 qps=   6114.0 p50=   147.8us p99=   390.3us
+mmap ef= 128 recall@10=0.9995 qps=   4612.3 p50=   190.2us p99=   626.7us
+mmap ef= 256 recall@10=1.0000 qps=   2825.7 p50=   322.3us p99=   855.2us
+wrote results/frontier_mnist784_n10000_l2.csv

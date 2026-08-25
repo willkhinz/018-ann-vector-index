@@ -1,0 +1,13 @@
+computing exact ground truth...
+# frontier: uniformgaussian_n20000_d128_c50_s7_l2 n=19800 d=128 metric=l2 k=10 queries=200 m=16 efc=200 kernel=neon
+building index over 19800 points...
+  build: 5000/19800 (1.4s)
+  build: 10000/19800 (3.3s)
+  build: 15000/19800 (5.4s)
+build: 7.48s, peak_rss=74MB, est_index=14.8MB, mean_deg0=32.00, levels<= 4
+
+thread 'main' (6832173) panicked at src/harness.rs:203:5:
+assertion `left == right` failed: built graph is disconnected?!
+  left: 45
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

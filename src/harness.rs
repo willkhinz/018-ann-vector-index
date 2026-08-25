@@ -200,7 +200,7 @@ pub fn cmd_frontier(
         idx.top_level(),
     );
     let audit0 = idx.audit();
-    assert_eq!(audit0.n_components, 1, "built graph is disconnected?!");
+    assert_eq!(audit0.n_unreachable, 0, "built graph has unreachable nodes!");
 
     let csv_path = format!("{results_dir}/frontier_{}.csv", ds.name);
     let mut csv = CsvWriter::create(
@@ -335,8 +335,8 @@ pub fn cmd_churn(
         });
         let audit = idx.audit();
         println!(
-            "{tag} ops={step:>7} alive={:>6} recall@{k}@ef{ef_q}={rec:.4} comps={} mean_deg={:.2} max_deg={}",
-            audit.n_alive, audit.n_components, audit.mean_degree0, audit.max_degree0
+            "{tag} ops={step:>7} alive={:>6} recall@{k}@ef{ef_q}={rec:.4} unreachable={} mean_deg={:.2} max_deg={}",
+            audit.n_alive, audit.n_unreachable, audit.mean_degree0, audit.max_degree0
         );
         csv.row(&[
             tag,
@@ -346,7 +346,7 @@ pub fn cmd_churn(
             format!("{rec:.4}"),
             format!("{:.2}", audit.mean_degree0),
             audit.max_degree0.to_string(),
-            audit.n_components.to_string(),
+            audit.n_unreachable.to_string(),
             idx.patches_total().to_string(),
             "0".into(),
         ])?;
@@ -422,7 +422,7 @@ pub fn cmd_churn(
         format!("{fresh_rec:.4}"),
         format!("{:.2}", fresh.audit().mean_degree0),
         fresh.audit().max_degree0.to_string(),
-        fresh.audit().n_components.to_string(),
+        fresh.audit().n_unreachable.to_string(),
         "0".into(),
         "0".into(),
     ])?;
@@ -623,17 +623,17 @@ pub fn cmd_connectivity(
     let csv_path = format!("{results_dir}/connectivity_n{n}.csv");
     let mut csv = CsvWriter::create(
         &csv_path,
-        &["fraction_deleted", "n_alive", "components", "largest_comp", "disconnected_frac", "mean_deg0", "max_deg0", "pending_tombstones", "patches_total"],
+        &["fraction_deleted", "n_alive", "unreachable_from_entry", "weak_components", "disconnected_frac", "mean_deg0", "max_deg0", "pending_tombstones", "patches_total"],
     )?;
 
     let record = |tag: f64, csv: &mut CsvWriter| -> Result<()> {
         let a = idx.audit();
         println!(
-            "deleted={:>5.1}% alive={:>6} components={} largest={} disconnected_frac={:.5} mean_deg0={:.2} max_deg0={}",
+            "deleted={:>5.1}% alive={:>6} unreachable={} weak_comps={} disconnected_frac={:.5} mean_deg0={:.2} max_deg0={}",
             tag * 100.0,
             a.n_alive,
-            a.n_components,
-            a.largest_component,
+            a.n_unreachable,
+            a.weak_components,
             a.disconnected_fraction(),
             a.mean_degree0,
             a.max_degree0
@@ -641,8 +641,8 @@ pub fn cmd_connectivity(
         csv.row(&[
             format!("{tag:.2}"),
             a.n_alive.to_string(),
-            a.n_components.to_string(),
-            a.largest_component.to_string(),
+            a.n_unreachable.to_string(),
+            a.weak_components.to_string(),
             format!("{:.5}", a.disconnected_fraction()),
             format!("{:.2}", a.mean_degree0),
             a.max_degree0.to_string(),
@@ -788,13 +788,13 @@ pub fn cmd_stress(readers: usize, secs: u64, window: usize, dim: usize, ef_q: us
     let q = queries_done.load(Ordering::Relaxed);
     let audit = idx.audit();
     println!(
-        "stress done: queries={q} inserts={ins} deletes={del} flushes={flushes} violations={reader_bad_total} final_comps={} final_alive={}",
-        audit.n_components, audit.n_alive
+        "stress done: queries={q} inserts={ins} deletes={del} flushes={flushes} violations={reader_bad_total} final_unreachable={} final_alive={}",
+        audit.n_unreachable, audit.n_alive
     );
     anyhow::ensure!(
         reader_bad_total == 0 && bad == 0,
         "concurrency stress found violations"
     );
-    anyhow::ensure!(audit.n_components == 1, "post-stress graph disconnected");
+    anyhow::ensure!(audit.n_unreachable == 0, "post-stress graph has unreachable nodes");
     Ok(())
 }

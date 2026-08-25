@@ -1,0 +1,33 @@
+computing exact ground truth...
+# frontier: clustered_n20000_d8_c50_s7_l2 n=19800 d=8 metric=l2 k=10 queries=200 m=16 efc=200 kernel=neon
+building index over 19800 points...
+  build: 5000/19800 (0.5s)
+  build: 10000/19800 (1.0s)
+  build: 15000/19800 (1.5s)
+build: 2.11s, peak_rss=44MB, est_index=5.7MB, mean_deg0=32.00, levels<= 4
+ ram ef=   4 recall@10=0.9930 qps= 294844.7 p50=     3.1us p99=     8.1us
+ ram ef=   8 recall@10=0.9930 qps= 206263.0 p50=     3.2us p99=    14.6us
+ ram ef=  12 recall@10=0.9990 qps= 138384.5 p50=     3.8us p99=    22.3us
+ ram ef=  16 recall@10=1.0000 qps= 157585.9 p50=     4.7us p99=    18.7us
+ ram ef=  24 recall@10=1.0000 qps= 115877.1 p50=     6.2us p99=    23.3us
+ ram ef=  32 recall@10=1.0000 qps=  93601.2 p50=     7.8us p99=    34.6us
+ ram ef=  48 recall@10=1.0000 qps=  49080.3 p50=    13.6us p99=    51.5us
+ ram ef=  64 recall@10=1.0000 qps=  50507.5 p50=    14.8us p99=    54.9us
+ ram ef=  96 recall@10=1.0000 qps=  41439.1 p50=    20.7us p99=    62.4us
+ ram ef= 128 recall@10=1.0000 qps=  33873.9 p50=    25.6us p99=    78.8us
+ ram ef= 192 recall@10=1.0000 qps=  22218.6 p50=    37.8us p99=   113.9us
+ ram ef= 256 recall@10=1.0000 qps=  13076.2 p50=    55.2us p99=   167.3us
+mmap: file=3.3MB (vectors+graph), serving from page cache
+mmap ef=   4 recall@10=0.9930 qps= 407749.7 p50=     2.1us p99=     6.3us
+mmap ef=   8 recall@10=0.9930 qps= 388797.6 p50=     2.2us p99=     6.2us
+mmap ef=  12 recall@10=0.9990 qps= 372093.5 p50=     2.4us p99=     6.9us
+mmap ef=  16 recall@10=1.0000 qps= 252807.7 p50=     3.2us p99=     9.7us
+mmap ef=  24 recall@10=1.0000 qps= 162191.7 p50=     4.5us p99=    15.2us
+mmap ef=  32 recall@10=1.0000 qps= 145954.9 p50=     5.6us p99=    16.2us
+mmap ef=  48 recall@10=1.0000 qps= 134820.5 p50=     7.2us p99=    11.5us
+mmap ef=  64 recall@10=1.0000 qps=  96114.8 p50=     9.5us p99=    25.1us
+mmap ef=  96 recall@10=1.0000 qps=  74332.5 p50=    13.1us p99=    25.4us
+mmap ef= 128 recall@10=1.0000 qps=  61216.6 p50=    16.0us p99=    22.5us
+mmap ef= 192 recall@10=1.0000 qps=  42548.7 p50=    21.7us p99=    57.5us
+mmap ef= 256 recall@10=1.0000 qps=  24677.0 p50=    29.7us p99=   102.3us
+wrote results/frontier_clustered_n20000_d8_c50_s7_l2.csv
