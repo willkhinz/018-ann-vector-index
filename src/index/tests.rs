@@ -250,7 +250,7 @@ fn churn_does_not_degrade() {
         eprintln!("degree-0 orphans: {orphans}");
         eprintln!("patches applied across run: {}", idx.patches_total());
     }
-    assert!(stats.components_after <= 1);
+    assert_eq!(stats.unreachable_after, 0);
 
     // From-scratch reference on the identical final content.
     let live_slots: Vec<usize> =

@@ -1,0 +1,5 @@
+fraction_deleted,n_alive,unreachable_from_entry,weak_components,disconnected_frac,mean_deg0,max_deg0,pending_tombstones,patches_total
+0.00,6000,0,1,0.00000,32.00,32,0,0
+0.30,4200,0,1,0.00000,31.74,32,0,0
+0.60,2400,0,1,0.00000,31.34,32,0,0
+0.90,600,0,1,0.00000,17.88,27,0,0

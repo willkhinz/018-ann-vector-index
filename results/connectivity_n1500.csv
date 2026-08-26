@@ -1,4 +1,4 @@
-fraction_deleted,n_alive,components,largest_comp,disconnected_frac,mean_deg0,max_deg0,pending_tombstones,patches_total
-0.00,1500,1,1500,0.00000,24.00,24,0,0
-0.50,750,1,750,0.00000,23.64,24,0,0
-0.90,150,1,150,0.00000,12.67,18,0,0
+fraction_deleted,n_alive,unreachable_from_entry,weak_components,disconnected_frac,mean_deg0,max_deg0,pending_tombstones,patches_total
+0.00,1500,0,1,0.00000,24.00,24,0,0
+0.50,750,0,1,0.00000,23.64,24,0,0
+0.90,150,0,1,0.00000,12.67,18,0,0

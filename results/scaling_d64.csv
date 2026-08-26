@@ -1,0 +1,3 @@
+n,dim,build_s,peak_rss_mb,index_est_mb,bruteforce_vecs_mb,insert_per_s,qps_efq,recall_efq
+1000,64,0.08,3.8,0.5,0.2,12261,53869.6,1.0000
+10000,64,1.30,12.7,5.0,2.4,7668,34000.1,0.9880

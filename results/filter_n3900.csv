@@ -1,5 +1,5 @@
 selectivity,method,ef,k,recall,qps
-0.0964,acorn_traversal,96,10,1.0000,9449.6
-0.0964,naive_postfilter,96,10,0.7270,106578.2
-0.0115,acorn_traversal,96,10,1.0000,2794.8
-0.0115,naive_postfilter,96,10,0.0910,110283.8
+0.0964,acorn_traversal,96,10,1.0000,12083.7
+0.0964,naive_postfilter,96,10,0.7270,131691.0
+0.0115,acorn_traversal,96,10,1.0000,3440.0
+0.0115,naive_postfilter,96,10,0.0910,139681.2
